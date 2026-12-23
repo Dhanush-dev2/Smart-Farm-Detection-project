@@ -20,10 +20,13 @@ from detection.image_processing import ImageProcessingError, bgr_to_rgb, load_im
 from detection.object_detection import clear_detector_cache, ensure_model, get_detector
 from simulation.simulation_manager import SimulationManager
 from utils.config import (
+    ALERT_SOUNDS,
     BASE_DIR,
+    DEFAULT_ALERT_SOUND,
     DEFAULT_SETTINGS,
     ensure_directories,
     resolve_path,
+    resolve_sound_name,
 )
 
 PAGES = [
@@ -32,6 +35,7 @@ PAGES = [
     "AI Detection",
     "Detection History",
     "Hardware Simulation",
+    "Hardware Setup Guide",
     "Settings",
 ]
 
@@ -65,141 +69,162 @@ def get_manager() -> SimulationManager:
 
 
 # ---------------------------------------------------------------------------
-# Styling (dark Monokai-inspired, green accents, system fonts only)
+# Styling (light, child-friendly farm theme: soft green, light blue, white,
+# gentle yellow accents, rounded cards, system fonts only)
 # ---------------------------------------------------------------------------
 CSS = """
 :root {
-  --bg: #1e1f1c; --panel: #272822; --panel2: #2f3129; --border: #3e3d32;
-  --text: #f8f8f2; --muted: #a6a28c; --green: #a6e22e; --pink: #f92672;
-  --cyan: #66d9ef; --amber: #fd971f; --purple: #ae81ff;
+  --bg: #f5faf5; --panel: #ffffff; --panel2: #eef6ef; --border: #d7e8da;
+  --text: #22352b; --muted: #5e7a68; --green: #3a9b5c; --blue: #2f7fc1;
+  --pink: #d9537a; --cyan: #2e8fa8; --amber: #c98a1b; --purple: #7b6bc9;
+  --yellow: #f6d55c;
 }
 html, body, [class*="css"] { font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif; }
-.stApp { background: radial-gradient(1200px 600px at 15% -10%, rgba(166,226,46,0.07), transparent 60%), #1e1f1c; color: #f8f8f2; }
+.stApp { background: #f5faf5; color: #22352b; }
 [data-testid="stHeader"] { background: transparent; }
 [data-testid="stToolbar"] { right: 1rem; }
 #MainMenu, footer { visibility: hidden; }
-.block-container { padding: 1.2rem 2rem 3rem 2rem; max-width: 1480px; }
-h1, h2, h3, h4, h5 { color: #f8f8f2 !important; letter-spacing: -0.01em; }
+.block-container { padding: 1.4rem 2.2rem 3rem 2.2rem; max-width: 1480px; }
+h1, h2, h3, h4, h5 { color: #22352b !important; letter-spacing: -0.01em; }
 
 /* Sidebar */
-[data-testid="stSidebar"] { background: #171814; border-right: 1px solid #3e3d32; }
+[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #d7e8da; }
 [data-testid="stSidebar"] > div:first-child { padding-top: 1.1rem; }
 [data-testid="stSidebar"] [role="radiogroup"] { gap: 4px; }
 [data-testid="stSidebar"] [role="radiogroup"] label {
-  display: flex; align-items: center; width: 100%; padding: 8px 12px; margin: 0;
-  border-radius: 9px; border: 1px solid transparent; cursor: pointer;
+  display: flex; align-items: center; width: 100%; padding: 9px 12px; margin: 0;
+  border-radius: 12px; border: 1px solid transparent; cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
-[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: #272822; }
+[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: #f0f8f2; }
 [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-  background: rgba(166,226,46,0.12); border-color: rgba(166,226,46,0.45);
+  background: #eaf6ee; border-color: #9fd3b0;
 }
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p { color: #a6e22e !important; font-weight: 700; }
-[data-testid="stSidebar"] [role="radiogroup"] label p { font-size: 0.93rem; color: #d9d7c7; }
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p { color: #2c7a45 !important; font-weight: 700; }
+[data-testid="stSidebar"] [role="radiogroup"] label p { font-size: 0.94rem; color: #33495a; }
 [data-testid="stSidebar"] [role="radiogroup"] input { display: none; }
 [data-testid="stSidebar"] [role="radiogroup"] div[data-testid="stMarkdownContainer"] { width: 100%; }
 
 /* Buttons */
 .stButton > button, .stDownloadButton > button {
-  background: #272822; color: #a6e22e; border: 1px solid #4a4b3f; border-radius: 9px;
-  font-weight: 600; padding: 0.45rem 0.9rem; transition: all 0.15s ease;
+  background: #ffffff; color: #2f7f4a; border: 1px solid #bfe0c9; border-radius: 12px;
+  font-weight: 600; padding: 0.48rem 0.95rem; transition: all 0.15s ease;
 }
 .stButton > button:hover, .stDownloadButton > button:hover {
-  border-color: #a6e22e; background: #2f3129; color: #c8f565;
+  border-color: #3a9b5c; background: #eef8f0; color: #236a3c;
 }
-.stButton > button:disabled { opacity: 0.45; color: #8a8775; border-color: #3e3d32; }
+.stButton > button:disabled { opacity: 0.5; color: #7b9182; border-color: #d7e8da; background: #f3f7f4; }
 .stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {
-  background: #a6e22e; color: #171814; border-color: #a6e22e; font-weight: 700;
+  background: #3a9b5c; color: #ffffff; border-color: #3a9b5c; font-weight: 700;
 }
-.stButton > button[kind="primary"]:hover { background: #b9ef4a; color: #171814; }
+.stButton > button[kind="primary"]:hover { background: #2f8a4e; color: #ffffff; }
 
 /* Inputs */
 .stTextInput input, .stNumberInput input, .stDateInput input, .stTextArea textarea {
-  background: #272822 !important; color: #f8f8f2 !important; border-color: #3e3d32 !important;
+  background: #ffffff !important; color: #22352b !important; border-color: #cfe3d3 !important;
+  border-radius: 10px !important;
 }
 .stSelectbox div[data-baseweb="select"] > div, .stMultiSelect div[data-baseweb="select"] > div {
-  background: #272822 !important; border-color: #3e3d32 !important; color: #f8f8f2 !important;
+  background: #ffffff !important; border-color: #cfe3d3 !important; color: #22352b !important;
+  border-radius: 10px !important;
 }
 [data-testid="stFileUploader"] section {
-  background: #272822; border: 1px dashed #4a4b3f; border-radius: 10px; padding: 1rem;
+  background: #fbfdfb; border: 1px dashed #b9d9c1; border-radius: 14px; padding: 1rem;
 }
-[data-testid="stFileUploader"] section:hover { border-color: #a6e22e; }
-[data-testid="stExpander"] { background: #272822; border: 1px solid #3e3d32; border-radius: 10px; }
-[data-testid="stExpander"] summary { color: #a6e22e; font-weight: 600; }
-[data-testid="stVerticalBlockBorderWrapper"] { border-color: #3e3d32 !important; border-radius: 12px !important; background: rgba(39,40,34,0.55); }
-[data-testid="stAlert"] { border-radius: 10px; }
-hr { border-color: #3e3d32; }
+[data-testid="stFileUploader"] section:hover { border-color: #3a9b5c; }
+[data-testid="stExpander"] { background: #ffffff; border: 1px solid #d7e8da; border-radius: 14px; }
+[data-testid="stExpander"] summary { color: #2f7f4a; font-weight: 600; }
+[data-testid="stVerticalBlockBorderWrapper"] { border-color: #d7e8da !important; border-radius: 16px !important; background: rgba(255,255,255,0.7); }
+[data-testid="stAlert"] { border-radius: 12px; }
+hr { border-color: #d7e8da; }
 
 /* Custom components */
 .sf-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
-.sf-logo { width: 38px; height: 38px; border-radius: 10px; background: rgba(166,226,46,0.14);
-  border: 1px solid rgba(166,226,46,0.45); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
-.sf-brand-title { font-size: 1.22rem; font-weight: 800; color: #f8f8f2; letter-spacing: 0.02em; line-height: 1.1; }
-.sf-brand-sub { font-size: 0.72rem; color: #a6a28c; letter-spacing: 0.04em; text-transform: uppercase; }
+.sf-logo { width: 40px; height: 40px; border-radius: 12px; background: #eaf6ee;
+  border: 1px solid #bfe0c9; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; }
+.sf-brand-title { font-size: 1.24rem; font-weight: 800; color: #22352b; letter-spacing: 0.02em; line-height: 1.1; }
+.sf-brand-sub { font-size: 0.72rem; color: #5e7a68; letter-spacing: 0.04em; text-transform: uppercase; }
 .sf-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
-  padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid #3e3d32; }
-.sf-title { font-size: 1.85rem; font-weight: 800; margin: 0; line-height: 1.15; color: #f8f8f2; }
-.sf-subtitle { color: #a6a28c; margin-top: 4px; font-size: 0.93rem; }
+  padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid #d7e8da; }
+.sf-title { font-size: 1.85rem; font-weight: 800; margin: 0; line-height: 1.15; color: #22352b; }
+.sf-subtitle { color: #5e7a68; margin-top: 4px; font-size: 0.95rem; }
 .sf-badge-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .sf-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.68rem;
   font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid; white-space: nowrap; }
-.sf-badge.green { color: #a6e22e; border-color: rgba(166,226,46,0.55); background: rgba(166,226,46,0.10); }
-.sf-badge.pink { color: #ff5c93; border-color: rgba(249,38,114,0.6); background: rgba(249,38,114,0.12); }
-.sf-badge.cyan { color: #7fe3f5; border-color: rgba(102,217,239,0.55); background: rgba(102,217,239,0.10); }
-.sf-badge.amber { color: #fd971f; border-color: rgba(253,151,31,0.6); background: rgba(253,151,31,0.10); }
-.sf-badge.red { color: #ff6b6b; border-color: rgba(255,107,107,0.6); background: rgba(255,107,107,0.10); }
-.sf-badge.gray { color: #b5b29e; border-color: #4a4b3f; background: rgba(255,255,255,0.03); }
-.sf-card { background: #272822; border: 1px solid #3e3d32; border-radius: 12px; padding: 15px 17px;
-  margin-bottom: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
-.sf-card.accent-green { border-top: 3px solid #a6e22e; }
-.sf-card.accent-pink { border-top: 3px solid #f92672; }
-.sf-card.accent-cyan { border-top: 3px solid #66d9ef; }
-.sf-card.accent-amber { border-top: 3px solid #fd971f; }
-.sf-card.accent-purple { border-top: 3px solid #ae81ff; }
-.sf-label { font-size: 0.70rem; text-transform: uppercase; letter-spacing: 0.09em; color: #a6a28c; font-weight: 700; }
-.sf-value { font-size: 2.05rem; font-weight: 800; line-height: 1.1; margin-top: 7px; color: #f8f8f2;
+.sf-badge.green { color: #2c7a45; border-color: #a7d8b6; background: #eaf6ee; }
+.sf-badge.pink { color: #b84067; border-color: #f2b8c9; background: #fdeef2; }
+.sf-badge.cyan { color: #237a92; border-color: #a9dbe7; background: #e9f5f9; }
+.sf-badge.amber { color: #9c6b12; border-color: #f1d69a; background: #fdf6e3; }
+.sf-badge.red { color: #b33a3a; border-color: #f0b3b3; background: #fdeeee; }
+.sf-badge.gray { color: #5e7a68; border-color: #d7e8da; background: #f3f7f4; }
+.sf-card { background: #ffffff; border: 1px solid #dcebdf; border-radius: 16px; padding: 16px 18px;
+  margin-bottom: 12px; box-shadow: 0 3px 10px rgba(34,53,43,0.06); }
+.sf-card.accent-green { border-top: 4px solid #3a9b5c; }
+.sf-card.accent-pink { border-top: 4px solid #e2718f; }
+.sf-card.accent-cyan { border-top: 4px solid #4aa3bd; }
+.sf-card.accent-amber { border-top: 4px solid #e5b23c; }
+.sf-card.accent-purple { border-top: 4px solid #9a8ad9; }
+.sf-label { font-size: 0.70rem; text-transform: uppercase; letter-spacing: 0.09em; color: #5e7a68; font-weight: 700; }
+.sf-value { font-size: 2.05rem; font-weight: 800; line-height: 1.1; margin-top: 7px; color: #22352b;
   font-family: Consolas, "Courier New", monospace; }
-.sf-value.green { color: #a6e22e; } .sf-value.pink { color: #ff5c93; }
-.sf-value.cyan { color: #66d9ef; } .sf-value.amber { color: #fd971f; }
+.sf-value.green { color: #2f8a4e; } .sf-value.pink { color: #c94b72; }
+.sf-value.cyan { color: #2e8fa8; } .sf-value.amber { color: #b57a12; }
 .sf-value.small { font-size: 1.28rem; }
-.sf-value.white { color: #f8f8f2; }
-.sf-sub { font-size: 0.82rem; color: #a6a28c; margin-top: 5px; line-height: 1.4; }
-.sf-section-title { font-size: 1.02rem; font-weight: 700; margin: 20px 0 8px 0; color: #f8f8f2;
+.sf-value.white { color: #22352b; }
+.sf-sub { font-size: 0.84rem; color: #5e7a68; margin-top: 5px; line-height: 1.5; }
+.sf-section-title { font-size: 1.05rem; font-weight: 700; margin: 22px 0 8px 0; color: #22352b;
   display: flex; align-items: center; gap: 8px; }
-.sf-section-title::before { content: ""; width: 4px; height: 15px; border-radius: 2px; background: #a6e22e; display: inline-block; }
-.sf-empty { border: 1px dashed #4a4b3f; border-radius: 12px; padding: 26px 18px; text-align: center;
-  color: #a6a28c; background: rgba(39,40,34,0.5); font-size: 0.92rem; }
-.sf-kv { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
-  border-bottom: 1px solid rgba(62,61,50,0.55); font-size: 0.88rem; }
+.sf-section-title::before { content: ""; width: 5px; height: 17px; border-radius: 3px; background: #3a9b5c; display: inline-block; }
+.sf-empty { border: 1px dashed #c7dfcf; border-radius: 16px; padding: 26px 18px; text-align: center;
+  color: #5e7a68; background: #fbfdfb; font-size: 0.93rem; }
+.sf-kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
+  border-bottom: 1px solid #e6f0e8; font-size: 0.89rem; }
 .sf-kv:last-child { border-bottom: none; }
-.sf-kv > span:first-child { color: #a6a28c; flex-shrink: 0; }
-.sf-kv > span:last-child { color: #f8f8f2; text-align: right; word-break: break-word; }
-.sf-alert { border-radius: 12px; padding: 14px 18px; margin: 4px 0 14px 0; border: 1px solid; }
-.sf-alert.human { background: rgba(249,38,114,0.10); border-color: rgba(249,38,114,0.75);
-  box-shadow: 0 0 0 1px rgba(249,38,114,0.15) inset; }
-.sf-alert.animal { background: rgba(166,226,46,0.09); border-color: rgba(166,226,46,0.70); }
-.sf-alert-title { font-size: 1.02rem; font-weight: 800; letter-spacing: 0.03em; }
-.sf-alert-msg { margin-top: 4px; font-size: 0.93rem; color: #f8f8f2; font-weight: 600; }
-.sf-mode-banner { border-radius: 10px; padding: 11px 14px; margin: 0 0 14px 0;
-  border: 1px solid rgba(253,151,31,0.65); background: rgba(253,151,31,0.09);
-  color: #ffc879; font-size: 0.86rem; line-height: 1.5; }
-.sf-mode-banner b { color: #fd971f; letter-spacing: 0.05em; }
-.sf-mode-banner.hardware { border-color: rgba(102,217,239,0.6); background: rgba(102,217,239,0.08); color: #9fe8f5; }
+.sf-kv > span:first-child { color: #5e7a68; flex-shrink: 0; }
+.sf-kv > span:last-child { color: #22352b; text-align: right; word-break: break-word; }
+.sf-alert { border-radius: 16px; padding: 14px 18px; margin: 4px 0 14px 0; border: 1px solid; }
+.sf-alert.human { background: #fdf0f4; border-color: #f0b6c7; }
+.sf-alert.animal { background: #edf8f0; border-color: #a9d8b8; }
+.sf-alert-title { font-size: 1.02rem; font-weight: 800; letter-spacing: 0.03em; color: #22352b; }
+.sf-alert-msg { margin-top: 4px; font-size: 0.94rem; color: #22352b; font-weight: 600; }
+.sf-mode-banner { border-radius: 12px; padding: 11px 14px; margin: 0 0 14px 0;
+  border: 1px solid #f0d48f; background: #fdf6e3;
+  color: #7a5a13; font-size: 0.87rem; line-height: 1.5; }
+.sf-mode-banner b { color: #9c6b12; letter-spacing: 0.05em; }
+.sf-mode-banner.hardware { border-color: #a9d5e3; background: #eaf5fa; color: #23657a; }
 .sf-det-row { display: grid; grid-template-columns: 1.3fr auto auto; gap: 10px; align-items: center;
-  padding: 6px 0; border-bottom: 1px solid rgba(62,61,50,0.55); font-size: 0.86rem; }
+  padding: 6px 0; border-bottom: 1px solid #e6f0e8; font-size: 0.87rem; }
 .sf-det-row:last-child { border-bottom: none; }
-.sf-table { border: 1px solid #3e3d32; border-radius: 12px; overflow: hidden; background: #272822; }
+.sf-table { border: 1px solid #dcebdf; border-radius: 16px; overflow: hidden; background: #ffffff;
+  box-shadow: 0 3px 10px rgba(34,53,43,0.05); }
 .sf-tr { display: grid; grid-template-columns: 1.35fr 1.45fr 1.35fr 0.65fr 0.55fr 1.35fr; gap: 10px;
-  padding: 9px 14px; border-bottom: 1px solid rgba(62,61,50,0.6); font-size: 0.85rem; align-items: center; }
+  padding: 10px 14px; border-bottom: 1px solid #edf4ee; font-size: 0.86rem; align-items: center; color: #22352b; }
 .sf-tr:last-child { border-bottom: none; }
-.sf-tr.sf-th { background: #2f3129; color: #a6a28c; font-size: 0.68rem; font-weight: 700;
+.sf-tr.sf-th { background: #f1f8f3; color: #5e7a68; font-size: 0.68rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.08em; }
-.sf-mono { font-family: Consolas, "Courier New", monospace; font-size: 0.82rem; }
+.sf-mono { font-family: Consolas, "Courier New", monospace; font-size: 0.83rem; }
 .sf-image-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  margin-top: 4px; font-size: 0.76rem; color: #a6a28c; }
-.sf-gallery-img { border-radius: 9px; border: 1px solid #3e3d32; overflow: hidden; }
-.sf-chip { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.74rem;
-  border: 1px solid #4a4b3f; background: #2f3129; color: #d9d7c7; margin: 0 4px 4px 0; }
+  margin-top: 4px; font-size: 0.77rem; color: #5e7a68; }
+.sf-gallery-img { border-radius: 12px; border: 1px solid #dcebdf; overflow: hidden; }
+.sf-chip { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 0.75rem;
+  border: 1px solid #d7e8da; background: #f1f8f3; color: #3c5a49; margin: 0 4px 4px 0; }
+
+/* Notes and hardware guide */
+.sf-note { border-radius: 14px; padding: 13px 17px; margin: 6px 0 14px 0; border: 1px solid #f0d48f;
+  background: #fff9e6; color: #6b5212; font-size: 0.92rem; line-height: 1.55; }
+.sf-note b { color: #8a6a14; }
+.sf-note.info { border-color: #a9d5e3; background: #eef8fc; color: #235a6b; }
+.sf-note.info b { color: #1c5060; }
+.sf-note.warn { border-color: #f0b6c7; background: #fdf0f4; color: #8a2f4b; }
+.sf-note.warn b { color: #7a2640; }
+.sf-wire-box { background: #ffffff; border: 1px solid #dcebdf; border-radius: 16px; padding: 12px;
+  margin-bottom: 12px; box-shadow: 0 3px 10px rgba(34,53,43,0.05); overflow-x: auto; }
+.sf-wire-box svg { display: block; width: 100%; height: auto; min-width: 660px; }
+.sf-guide-list { margin: 6px 0 12px 0; padding-left: 22px; color: #22352b; font-size: 0.94rem; line-height: 1.65; }
+.sf-guide-list li { margin-bottom: 5px; }
+.sf-guide-code { background: #eef6ef; border: 1px solid #d7e8da; border-radius: 12px; padding: 12px 14px;
+  font-family: Consolas, "Courier New", monospace; font-size: 0.82rem; color: #22352b;
+  white-space: pre; overflow-x: auto; line-height: 1.55; }
 @media (max-width: 980px) {
   .block-container { padding: 0.9rem 1rem 2.5rem 1rem; }
   .sf-tr { grid-template-columns: 1.3fr 1.2fr 0.8fr 0.5fr; }
@@ -906,7 +931,7 @@ def page_detection_history() -> None:
     with head_cols[0]:
         st.markdown(
             f'<div class="sf-sub" style="margin-top:6px">Showing '
-            f'<b style="color:#a6e22e">{len(events)}</b> event(s) from the local SQLite database.</div>',
+            f'<b style="color:#2f8a4e">{len(events)}</b> event(s) from the local SQLite database.</div>',
             unsafe_allow_html=True,
         )
     with head_cols[1]:
@@ -1101,10 +1126,10 @@ def page_hardware_simulation() -> None:
             f"Status: {'connected' if camera_status['connected'] else 'disconnected'}"
         )
         if cam_error:
-            info += f' &nbsp;&middot;&nbsp; <span style="color:#ff6b6b">Last error: {esc(str(cam_error))}</span>'
+            info += f' &nbsp;&middot;&nbsp; <span style="color:#b33a3a">Last error: {esc(str(cam_error))}</span>'
         st.markdown(
             f'<div class="sf-card"><div class="sf-label">Laptop webcam</div>'
-            f'<div class="sf-sub" style="margin-top:6px; color:#d9d7c7">{info}</div></div>',
+            f'<div class="sf-sub" style="margin-top:6px; color:#3c5a49">{info}</div></div>',
             unsafe_allow_html=True,
         )
     with cam_cols[1]:
@@ -1162,6 +1187,296 @@ def page_hardware_simulation() -> None:
         + '<div class="sf-sub" style="margin-top:8px">No ESP32 hardware, Wi-Fi or internet is '
         "needed to run the current application. The placeholder interface receives motion events "
         "and captured images over the local network in a future phase.</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Page: Hardware Setup Guide
+# ---------------------------------------------------------------------------
+def page_hardware_setup() -> None:
+    page_header(
+        "Hardware Setup Guide",
+        "Simple steps to build and test the ESP32-CAM and PIR sensor setup for SFIDS.",
+        badge("Hardware guide", "green") + badge("Placeholder only", "amber"),
+    )
+    st.markdown(
+        '<div class="sf-note warn"><b>Important:</b> The ESP32 hardware controller in this '
+        "version is a placeholder only. SFIDS does not yet receive motion events or images from "
+        "the ESP32-CAM. Simulation mode and the laptop webcam are the working features. "
+        "Use this guide to prepare the hardware for a future update.</div>",
+        unsafe_allow_html=True,
+    )
+
+    # ----------------------------------------------------------- 1. parts
+    section_title("1. Parts You Need")
+    st.markdown(
+        "| Part | Quantity | Purpose |\n"
+        "|---|---|---|\n"
+        "| ESP32-CAM (AI Thinker) with OV2640 camera | 1 | Camera and controller board |\n"
+        "| ESP32-CAM-MB USB programmer | 1 | Connects the board to a computer for firmware upload |\n"
+        "| HC-SR501 PIR motion sensor | 1 | Detects motion near the monitored area |\n"
+        "| MicroSD card, 4-32 GB, FAT32 (optional) | 1 | Local image storage on the board |\n"
+        "| 5 V power supply, 2 A or more | 1 | Stable power for the ESP32-CAM |\n"
+        "| Jumper wires, female to female | 6 or more | Connect the PIR, buzzer and power |\n"
+        "| USB data cable | 1 | Connects the ESP32-CAM-MB to the computer |\n"
+        "| Active buzzer with transistor or module (optional) | 1 | Local sound at the farm |\n"
+        "| Waterproof enclosure (optional) | 1 | Protects the board outdoors |"
+    )
+
+    # --------------------------------------------------------- 2. wiring
+    section_title("2. Wiring Diagram")
+    st.markdown(
+        '<div class="sf-wire-box">'
+        '<svg viewBox="0 0 760 360" xmlns="http://www.w3.org/2000/svg" role="img" '
+        'aria-label="Wiring diagram: HC-SR501 PIR to ESP32-CAM and optional buzzer">'
+        '<rect x="20" y="55" width="200" height="210" rx="16" fill="#f0f8f2" stroke="#9fd3b0" stroke-width="2"/>'
+        '<text x="120" y="86" text-anchor="middle" font-size="15" font-weight="700" fill="#22352b">HC-SR501 PIR</text>'
+        '<text x="120" y="106" text-anchor="middle" font-size="12" fill="#5e7a68">Motion sensor</text>'
+        '<text x="120" y="134" text-anchor="middle" font-size="11" fill="#5e7a68">4.5-20 V input, 3.3 V OUT</text>'
+        '<text x="120" y="170" text-anchor="middle" font-size="11" fill="#5e7a68">2 knobs: time and</text>'
+        '<text x="120" y="186" text-anchor="middle" font-size="11" fill="#5e7a68">sensitivity</text>'
+        '<text x="120" y="228" text-anchor="middle" font-size="11" fill="#5e7a68">Warm-up: 30-60 s</text>'
+        '<text x="208" y="130" text-anchor="end" font-size="12" font-weight="700" fill="#b33a3a">VCC</text>'
+        '<text x="208" y="185" text-anchor="end" font-size="12" font-weight="700" fill="#33495a">GND</text>'
+        '<text x="208" y="240" text-anchor="end" font-size="12" font-weight="700" fill="#2c7a45">OUT</text>'
+        '<circle cx="220" cy="125" r="4" fill="#d9534f"/>'
+        '<circle cx="220" cy="180" r="4" fill="#5e7a68"/>'
+        '<circle cx="220" cy="235" r="4" fill="#3a9b5c"/>'
+        '<rect x="480" y="45" width="250" height="280" rx="16" fill="#eef8fc" stroke="#a9d5e3" stroke-width="2"/>'
+        '<text x="605" y="80" text-anchor="middle" font-size="15" font-weight="700" fill="#22352b">ESP32-CAM (AI Thinker)</text>'
+        '<text x="605" y="100" text-anchor="middle" font-size="12" fill="#5e7a68">Camera and controller board</text>'
+        '<text x="605" y="122" text-anchor="middle" font-size="11" fill="#5e7a68">Camera pins are fixed. Do not reassign them.</text>'
+        '<text x="492" y="130" font-size="12" font-weight="700" fill="#b33a3a">5V</text>'
+        '<text x="492" y="185" font-size="12" font-weight="700" fill="#33495a">GND</text>'
+        '<text x="492" y="240" font-size="12" font-weight="700" fill="#2c7a45">GPIO13</text>'
+        '<text x="492" y="300" font-size="12" font-weight="700" fill="#9c6b12">GPIO14</text>'
+        '<circle cx="480" cy="125" r="4" fill="#d9534f"/>'
+        '<circle cx="480" cy="180" r="4" fill="#5e7a68"/>'
+        '<circle cx="480" cy="235" r="4" fill="#3a9b5c"/>'
+        '<circle cx="480" cy="295" r="4" fill="#c98a1b"/>'
+        '<path d="M220 125 H480" stroke="#d9534f" stroke-width="3" fill="none"/>'
+        '<path d="M220 180 H480" stroke="#5e7a68" stroke-width="3" fill="none"/>'
+        '<path d="M220 235 H480" stroke="#3a9b5c" stroke-width="3" fill="none"/>'
+        '<rect x="285" y="108" width="130" height="18" rx="6" fill="#ffffff"/>'
+        '<text x="350" y="121" text-anchor="middle" font-size="11" font-weight="700" fill="#b33a3a">5 V power</text>'
+        '<rect x="285" y="163" width="130" height="18" rx="6" fill="#ffffff"/>'
+        '<text x="350" y="176" text-anchor="middle" font-size="11" font-weight="700" fill="#33495a">GND (common)</text>'
+        '<rect x="278" y="218" width="144" height="18" rx="6" fill="#ffffff"/>'
+        '<text x="350" y="231" text-anchor="middle" font-size="11" font-weight="700" fill="#2c7a45">GPIO13 (PIR signal)</text>'
+        '<rect x="20" y="300" width="230" height="42" rx="12" fill="#fff9e6" stroke="#f0d48f" stroke-width="2"/>'
+        '<text x="135" y="326" text-anchor="middle" font-size="12" font-weight="700" fill="#7a5a13">Active buzzer (optional)</text>'
+        '<path d="M480 295 H390 V321 H250" stroke="#c98a1b" stroke-width="3" stroke-dasharray="7 5" fill="none"/>'
+        '<text x="386" y="286" text-anchor="middle" font-size="11" font-weight="700" fill="#9c6b12">Optional: GPIO14 via transistor or buzzer module</text>'
+        '<rect x="480" y="300" width="250" height="42" rx="12" fill="#fff9e6" stroke="#f0d48f" stroke-width="2"/>'
+        '<text x="605" y="317" text-anchor="middle" font-size="11" font-weight="700" fill="#7a5a13">Power: 5 V supply, 2 A or more</text>'
+        '<text x="605" y="333" text-anchor="middle" font-size="11" fill="#7a5a13">Do not power the board from the 3.3 V pin</text>'
+        '</svg></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="sf-sub" style="margin-bottom:10px">'
+        '<span style="color:#b33a3a;font-weight:700">Red = 5 V power</span> &nbsp;|&nbsp; '
+        '<span style="color:#33495a;font-weight:700">Black = GND</span> &nbsp;|&nbsp; '
+        '<span style="color:#2c7a45;font-weight:700">Green = PIR signal</span> &nbsp;|&nbsp; '
+        '<span style="color:#9c6b12;font-weight:700">Dashed amber = optional buzzer</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "| From | To ESP32-CAM | Wire color (example) | Notes |\n"
+        "|---|---|---|---|\n"
+        "| HC-SR501 VCC | 5V | Red | Use 5 V from the supply. The PIR accepts 4.5-20 V. |\n"
+        "| HC-SR501 GND | GND | Black | Common ground for all parts. |\n"
+        "| HC-SR501 OUT | GPIO13 | Green | Motion signal. PIR OUT is 3.3 V logic and is safe for the ESP32. |\n"
+        "| Buzzer module IN (optional) | GPIO14 | Amber | Use a buzzer module or an NPN transistor. Never drive a bare buzzer directly from a GPIO pin. |\n"
+        "| Buzzer module VCC and GND (optional) | 5V and GND | Red and black | Use the same 5 V supply and a common ground. |"
+    )
+
+    # ------------------------------------------------------ 3. precautions
+    section_title("3. Power and GPIO Precautions")
+    st.markdown(
+        '<div class="sf-card accent-amber">'
+        '<div class="sf-guide-list" style="margin-top:0">'
+        "<ul>"
+        "<li>Power the ESP32-CAM from its <b>5V</b> and <b>GND</b> pins with a 5 V supply that can "
+        "give at least <b>2 A</b>. The 3.3V pin is not a power input for the board.</li>"
+        "<li>Do not use the external 5 V supply and the USB programmer at the same time. "
+        "Unplug the programmer before you connect the external supply.</li>"
+        "<li>Connect all grounds together: ESP32-CAM GND, HC-SR501 GND and buzzer supply GND.</li>"
+        "<li>Wi-Fi and camera start-up draw short high-current peaks. A weak supply or long thin "
+        "wires can cause brownout resets (the board restarts again and again).</li>"
+        "<li>The HC-SR501 needs about <b>30-60 seconds</b> to warm up after power on. It can "
+        "trigger without motion during warm-up.</li>"
+        "<li>GPIO13 is used for the PIR signal. A MicroSD card in 4-bit mode also uses GPIO13. "
+        "Use SD 1-bit mode in the firmware, or do not use the SD card together with the PIR.</li>"
+        "<li>Do not use these pins for the PIR or buzzer: GPIO0 (boot and camera clock), "
+        "GPIO16 (PSRAM), GPIO4 (flash LED), GPIO12 and GPIO15 (boot straps), GPIO1 and GPIO3 "
+        "(USB serial). The camera uses internal pins; do not reassign them.</li>"
+        "<li>The PIR has two small knobs. <b>Time</b> sets how long OUT stays high after motion. "
+        "<b>Sensitivity</b> sets the detection range. Turn them with a small screwdriver.</li>"
+        "<li>The optional buzzer is for local sound at the farm. The SFIDS alert sound on the "
+        "laptop is separate and works without this buzzer.</li>"
+        "</ul></div></div>",
+        unsafe_allow_html=True,
+    )
+
+    # -------------------------------------------------------- 4. software
+    section_title("4. Software Setup (Arduino IDE)")
+    st.markdown(
+        "1. Install **Arduino IDE 2.x** from `arduino.cc`."
+    )
+    st.markdown(
+        "2. Add the ESP32 board package: **File > Preferences > Additional boards manager URLs** "
+        "and add `https://espressif.github.io/arduino-esp32/package_esp32_index.json`. "
+        "Then open **Tools > Board > Boards Manager**, search for `esp32` by Espressif "
+        "Systems and install it."
+    )
+    st.markdown(
+        "3. Select the board: **Tools > Board > ESP32 Arduino > AI Thinker ESP32-CAM**."
+    )
+    st.markdown(
+        "4. Plug the ESP32-CAM into the **ESP32-CAM-MB** programmer. Connect the programmer "
+        "to the computer with a USB **data** cable. Select the new COM port in **Tools > Port**."
+    )
+    st.markdown(
+        "5. Set **Tools > Upload Speed** to `115200`. Use `921600` only if your cable is reliable."
+    )
+    st.markdown(
+        "6. Put the board in upload mode: press and hold the **IO0** button on the programmer, "
+        "press and release **RST**, then release **IO0**. If your board has no buttons, "
+        "connect GPIO0 to GND with a jumper wire."
+    )
+    st.markdown(
+        "7. Open the firmware sketch and click **Upload**. Wait for the message "
+        "`Done uploading`."
+    )
+    st.markdown(
+        "8. Press **RST** once to run the firmware. Remove the GPIO0 to GND jumper wire "
+        "if you added one."
+    )
+    st.markdown(
+        "9. Open the **Serial Monitor** at `115200` baud to see messages and the board IP address."
+    )
+    st.markdown(
+        "10. Test the PIR first with the small sketch below. Then flash the camera firmware, "
+        "for example the **CameraWebServer** example (board: AI Thinker ESP32-CAM, with your "
+        "Wi-Fi name and password)."
+    )
+    st.markdown(
+        '<div class="sf-label" style="margin-top:6px">PIR test sketch (GPIO13)</div>',
+        unsafe_allow_html=True,
+    )
+    st.code(
+        "const int PIR_PIN = 13;  // HC-SR501 OUT -> GPIO13\n\n"
+        "void setup() {\n"
+        "  Serial.begin(115200);\n"
+        "  pinMode(PIR_PIN, INPUT);\n"
+        "  Serial.println(\"PIR test started. Wait 60 s for warm-up.\");\n"
+        "}\n\n"
+        "void loop() {\n"
+        "  if (digitalRead(PIR_PIN) == HIGH) {\n"
+        "    Serial.println(\"Motion detected!\");\n"
+        "    delay(1000);  // avoid many prints for one event\n"
+        "  }\n"
+        "}",
+        language="cpp",
+    )
+
+    # --------------------------------------------------- 5. test hardware
+    section_title("5. Test the PIR and Camera")
+    st.markdown(
+        '<div class="sf-card accent-green">'
+        '<div class="sf-label">PIR sensor test</div>'
+        '<ul class="sf-guide-list">'
+        "<li>Power the board and wait 60 seconds for the PIR warm-up.</li>"
+        "<li>Open Serial Monitor at 115200 baud.</li>"
+        "<li>Move your hand in front of the PIR dome. The small LED on the PIR module "
+        "lights up, and Serial Monitor shows <b>Motion detected!</b></li>"
+        "<li>If there is no trigger, turn the sensitivity knob clockwise a little and test again.</li>"
+        "</ul></div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="sf-card accent-cyan">'
+        '<div class="sf-label">Camera test</div>'
+        '<ul class="sf-guide-list">'
+        "<li>Flash the camera firmware and open Serial Monitor at 115200 baud.</li>"
+        "<li>Write down the IP address shown in Serial Monitor, for example "
+        "`192.168.1.50`. The board and the laptop must use the same Wi-Fi network.</li>"
+        "<li>Open `http://&lt;esp32-ip&gt;/` in a web browser. For the standard "
+        "CameraWebServer example, the live stream is at `http://&lt;esp32-ip&gt;:81/stream`.</li>"
+        "<li>If the image is dark, check the camera ribbon cable. If the image is missing, "
+        "check that the board is set to <b>AI Thinker ESP32-CAM</b>.</li>"
+        "</ul></div>",
+        unsafe_allow_html=True,
+    )
+
+    # ----------------------------------------------- 6. connect to SFIDS
+    section_title("6. Connect the ESP32 to the SFIDS App")
+    st.markdown(
+        '<div class="sf-note"><b>Not functional yet:</b> The current SFIDS version does not '
+        "receive motion events or images from the ESP32-CAM. The file "
+        "<span class=\"sf-mono\">hardware/esp32_controller.py</span> contains placeholder "
+        "classes only. Real hardware mode does not work in this version.</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "**Working setup in this version (Keep Simulation Mode ON):**\n"
+        "1. Open **Settings** and keep **Simulation Mode** selected. Click **Save Settings**.\n"
+        "2. Open **Live Monitoring** or **Hardware Simulation** and click **Start Monitoring**.\n"
+        "3. Click **Simulate PIR Motion**. The app captures a frame from the laptop webcam "
+        "and runs the same AI detection, database and alert steps.\n"
+        "4. For a test without a webcam, upload an image on **AI Detection** or "
+        "**Hardware Simulation**."
+    )
+    st.markdown(
+        "**Future connection plan (not implemented):** The firmware will send each JPEG capture "
+        "to the laptop over local Wi-Fi after a PIR trigger. The app will pass that image through "
+        "the same YOLO detection pipeline. No cloud service is needed."
+    )
+    st.markdown(
+        "**How to change the mode setting in the app:**\n"
+        "1. Open **Settings**.\n"
+        "2. In **Detection and Capture**, clear the **Simulation Mode** checkbox.\n"
+        "3. Click **Save Settings**.\n"
+        "4. The sidebar badge changes to **HARDWARE**, and the banner shows "
+        "**Hardware mode (placeholder)**.\n"
+        "5. In this version, the simulated PIR and laptop webcam are still used when the mode "
+        "is off. The app shows a warning that ESP32 hardware support is a placeholder only. "
+        "Select **Simulation Mode** again to remove the warning."
+    )
+
+    # ------------------------------------------------------- 7. troubleshooting
+    section_title("7. Troubleshooting")
+    st.markdown(
+        "| Problem | What to check |\n"
+        "|---|---|\n"
+        "| Board not found by the computer | Use a USB **data** cable, not a charge-only cable. "
+        "Install the USB-to-serial driver for the programmer (for example CH340 or CP2102). "
+        "Try another USB port. |\n"
+        "| Upload fails or stops at `Connecting...` | Put the board in upload mode again: hold IO0, "
+        "press RST, release IO0. Lower the upload speed to 115200. Check the selected COM port. |\n"
+        "| PIR triggers all the time | Wait 60 seconds after power on. Turn the sensitivity knob "
+        "counter-clockwise a little. Keep the sensor away from heat, sunlight and moving curtains. |\n"
+        "| PIR never triggers | Check the VCC, GND and OUT wires. Turn the sensitivity knob clockwise. "
+        "Check that OUT goes to GPIO13 and the sketch reads GPIO13. |\n"
+        "| Board restarts again and again | Use a 5 V supply rated 2 A or more. Use short, thick wires. "
+        "Unplug the USB programmer when the external supply is connected. |\n"
+        "| Camera image is missing or dark | Check the camera ribbon cable and connector. "
+        "Select the AI Thinker ESP32-CAM board. Do not reassign camera pins. |\n"
+        "| No text in Serial Monitor | Set the baud rate to **115200**. Press RST after opening the "
+        "Serial Monitor. Check the correct COM port. |\n"
+        "| MicroSD card does not work with the PIR | The SD card in 4-bit mode uses GPIO13. Use SD "
+        "1-bit mode in the firmware, or remove the SD card. |\n"
+        "| No sound from the buzzer | Use an active buzzer module or a transistor driver. Check the "
+        "module VCC and GND. Do not connect a bare buzzer directly to a GPIO pin. |"
+    )
+    st.markdown(
+        '<div class="sf-sub" style="margin-top:8px">Wiring references: AI Thinker ESP32-CAM '
+        "pinout (Random Nerd Tutorials), ESP32-CAM with PIR sensor guide (SolderHub), "
+        "motion-activated ESP32-CAM guide (MakerGuides). Check your own board version before "
+        "you connect power.</div>",
         unsafe_allow_html=True,
     )
 
@@ -1237,15 +1552,11 @@ def page_settings() -> None:
                 value=str(settings.get("simulation_mode", "true")).lower() in ("1", "true", "yes", "on"),
                 help="Use the simulated PIR and laptop webcam instead of ESP32 hardware.",
             )
-            alert_sound = st.checkbox(
-                "Alert Sound",
-                value=str(settings.get("alert_sound", "true")).lower() in ("1", "true", "yes", "on"),
-                help="Play a local beep when an intrusion is detected.",
-            )
             st.markdown(
                 '<div class="sf-sub" style="margin-top:8px">Model path: '
                 f'<span class="sf-mono">{esc(str(settings.get("model_path", "")))}</span><br>'
-                "Alerts are local only (screen alert and optional sound). No cloud notifications.</div>",
+                "Alerts are local only (screen alert and optional sound). "
+                "Change the alert sound in the Alert Sound Settings section below.</div>",
                 unsafe_allow_html=True,
             )
         submitted = st.form_submit_button("Save Settings", type="primary")
@@ -1267,7 +1578,6 @@ def page_settings() -> None:
             db.set_setting("image_storage_dir", image_dir_clean.replace("\\", "/"))
             db.set_setting("auto_capture", str(bool(auto_capture)).lower())
             db.set_setting("simulation_mode", str(bool(simulation_mode)).lower())
-            db.set_setting("alert_sound", str(bool(alert_sound)).lower())
             mgr.event_manager.decision_engine.set_cooldown(float(cooldown))
             # Reconnect the camera if the device index changed while connected.
             if mgr.camera is not None and mgr.camera.device_index != int(camera_index):
@@ -1284,6 +1594,11 @@ def page_settings() -> None:
         try:
             for name, value in DEFAULT_SETTINGS.items():
                 db.set_setting(name, value)
+            for widget_key in (
+                "alert_sound_choice", "alert_volume_slider",
+                "alert_sound_enabled", "alert_sound_muted",
+            ):
+                st.session_state.pop(widget_key, None)
             mgr.event_manager.decision_engine.set_cooldown(
                 float(DEFAULT_SETTINGS["cooldown_seconds"])
             )
@@ -1343,24 +1658,108 @@ def page_settings() -> None:
                 )
             rerun_app()
 
-    # --------------------------------------------------------------- alerts
-    section_title("Alert Sound Test")
+    # ------------------------------------------------------- alert sounds
+    section_title("Alert Sound Settings")
     st.markdown(
-        '<div class="sf-sub" style="margin-bottom:8px">Plays the local alert sound file '
-        f'<span class="sf-mono">{esc(str(resolve_path("assets/sounds/alert.wav")))}</span> '
-        "using Windows sound playback. No internet is used.</div>",
+        '<div class="sf-sub" style="margin-bottom:8px">Choose a pleasant sound for '
+        "human and animal alerts. Alerts play only for living beings (people and animals). "
+        "Vehicles and other objects never play a sound. Sound files are stored locally in "
+        '<span class="sf-mono">assets/sounds/</span>. No internet is used.</div>',
         unsafe_allow_html=True,
     )
-    if st.button("Play Alert Sound", key="settings_test_sound"):
-        played = mgr.event_manager.alert_system.play_sound()
-        if played:
-            flash_message("settings_message", "Alert sound played locally.", "success")
-        else:
+    sound_name = resolve_sound_name(settings.get("alert_sound_name", DEFAULT_ALERT_SOUND))
+    sound_keys = list(ALERT_SOUNDS.keys())
+    try:
+        volume_value = int(float(settings.get("alert_volume", 70)))
+    except (TypeError, ValueError):
+        volume_value = 70
+    sound_cols = st.columns([1.25, 1], gap="large")
+    with sound_cols[0]:
+        selected_sound = st.radio(
+            "Alert sound",
+            sound_keys,
+            index=sound_keys.index(sound_name) if sound_name in sound_keys else 0,
+            format_func=lambda key: ALERT_SOUNDS[key]["label"],
+            key="alert_sound_choice",
+        )
+        st.markdown(
+            f'<div class="sf-sub">{esc(ALERT_SOUNDS[selected_sound]["description"])}</div>',
+            unsafe_allow_html=True,
+        )
+    with sound_cols[1]:
+        alert_volume = st.slider(
+            "Alert volume",
+            min_value=0, max_value=100, step=5,
+            value=max(0, min(100, volume_value)),
+            key="alert_volume_slider",
+        )
+        sound_enabled = st.checkbox(
+            "Alert sound on intrusion",
+            value=str(settings.get("alert_sound", "true")).lower() in ("1", "true", "yes", "on"),
+            help="Play the selected sound when a human or animal is detected.",
+            key="alert_sound_enabled",
+        )
+        alert_muted = st.checkbox(
+            "Mute alert sounds",
+            value=str(settings.get("alert_muted", "false")).lower() in ("1", "true", "yes", "on"),
+            help="Stop all alert sounds. On-screen alerts still show.",
+            key="alert_sound_muted",
+        )
+    st.markdown(
+        '<div class="sf-label" style="margin-top:4px">Preview sounds</div>',
+        unsafe_allow_html=True,
+    )
+    for key in sound_keys:
+        info = ALERT_SOUNDS[key]
+        pv_cols = st.columns([4, 1.2, 1.1], gap="small")
+        with pv_cols[0]:
+            active = badge("Selected", "green") if key == selected_sound else ""
+            st.markdown(
+                f'<div style="padding:4px 0"><b>{esc(info["label"])}</b> {active}'
+                f'<div class="sf-sub">{esc(info["description"])}</div></div>',
+                unsafe_allow_html=True,
+            )
+        with pv_cols[1]:
+            if st.button("Play Preview", key=f"preview_sound_{key}", width="stretch"):
+                if int(alert_volume) <= 0:
+                    flash_message(
+                        "settings_message",
+                        "Volume is 0. Increase the volume to hear the preview.",
+                        "warning",
+                    )
+                elif mgr.event_manager.alert_system.preview_sound(key, alert_volume):
+                    flash_message(
+                        "settings_message",
+                        f"Preview playing: {info['label']}.", "success",
+                    )
+                else:
+                    flash_message(
+                        "settings_message",
+                        "Sound playback is not available on this system. "
+                        "On-screen alerts still work.",
+                        "warning",
+                    )
+                rerun_app()
+        with pv_cols[2]:
+            st.markdown(
+                f'<div class="sf-sub" style="padding-top:10px">{esc(info["filename"])}</div>',
+                unsafe_allow_html=True,
+            )
+    if st.button("Save Alert Sound Settings", key="save_sound_settings", type="primary"):
+        try:
+            db.set_setting("alert_sound_name", selected_sound)
+            db.set_setting("alert_volume", int(alert_volume))
+            db.set_setting("alert_sound", str(bool(sound_enabled)).lower())
+            db.set_setting("alert_muted", str(bool(alert_muted)).lower())
             flash_message(
                 "settings_message",
-                "Sound playback is not available on this system. On-screen alerts still work.",
-                "warning",
+                f"Alert sound saved: {ALERT_SOUNDS[selected_sound]['label']}, "
+                f"volume {int(alert_volume)}%"
+                + (", muted" if alert_muted else "") + ".",
+                "success",
             )
+        except DatabaseError as exc:
+            flash_message("settings_message", f"Could not save alert sound: {exc}", "error")
         rerun_app()
 
     # ------------------------------------------------------------- database
@@ -1416,6 +1815,8 @@ def main() -> None:
         page_detection_history()
     elif page == "Hardware Simulation":
         page_hardware_simulation()
+    elif page == "Hardware Setup Guide":
+        page_hardware_setup()
     elif page == "Settings":
         page_settings()
 

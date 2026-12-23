@@ -21,8 +21,10 @@ Main features:
 - Decision engine with configurable cooldown to stop duplicate events from every frame.
 - SQLite storage for detection events and persistent settings.
 - Detection history with category and date filters, image inspection and record delete.
-- Local alerts (on-screen alert + optional local WAV sound). No cloud notifications.
-- Dark Monokai-inspired dashboard with six sections: Dashboard, Live Monitoring, AI Detection, Detection History, Hardware Simulation, Settings.
+- Intelligent local alert sounds: play only for living beings (HUMAN, ANIMAL, MIXED). Vehicles and other objects never play a sound. No cloud notifications.
+- 4 built-in pleasant alert sounds (Gentle Chime, Classic Beep, Bird Chirp, Farm Bell), volume control and a mute option. The chosen sound is stored in SQLite.
+- Light, child-friendly farm dashboard with soft green, light blue, white and gentle yellow accents, rounded cards and simple labels.
+- Seven sections: Dashboard, Live Monitoring, AI Detection, Detection History, Hardware Simulation, Hardware Setup Guide, Settings.
 
 **Model limitation:** the pretrained YOLOv8n model knows 80 COCO classes. It **cannot identify every animal species** (for example wild boar or monkey). New animal labels can be added later with a custom-trained model and `register_animal_class()` in `detection/classification.py`.
 
@@ -65,10 +67,10 @@ EVENT MANAGER (core/event_manager.py)
 | Detection | `detection/object_detection.py`, `detection/classification.py`, `detection/image_processing.py` | YOLO inference, label categories, OpenCV helpers, optional webcam motion detector |
 | Core | `core/decision_engine.py`, `core/event_manager.py` | Intrusion rules, cooldown, full processing pipeline |
 | Persistence | `database/db.py` | SQLite events, filters, statistics, settings |
-| Alerts | `alerts/local_alert.py` | Local alert data and optional WAV playback |
+| Alerts | `alerts/local_alert.py` | Alert data for living beings and local WAV playback with chosen sound, volume and mute |
 | Simulation control | `simulation/simulation_manager.py` | Joins PIR, camera and pipeline |
-| Configuration | `utils/config.py` | Relative project paths, defaults, alert sound generation |
-| User interface | `app.py` | Streamlit dashboard (all six pages) |
+| Configuration | `utils/config.py` | Relative project paths, defaults, built-in alert sound catalog and local WAV generation |
+| User interface | `app.py` | Streamlit dashboard (all seven pages) |
 
 Because the dashboard and detection code only use `BaseSensor`, `BaseCamera` and `EventManager`, real ESP32 hardware can replace the simulated hardware **without rewriting the AI detection or dashboard modules**.
 
@@ -178,7 +180,7 @@ Normal operation does **not** need internet:
 - Inference uses the local file `models/yolov8n.pt`.
 - Events and settings are stored in `database/sfids.db`.
 - Images are stored in `captured_images/`.
-- Alerts are local (screen alert and `assets/sounds/alert.wav`).
+- Alerts are local (screen alert and built-in WAV files in `assets/sounds/`).
 - Streamlit telemetry is disabled in `.streamlit/config.toml`.
 
 Internet is needed only for: `pip install -r requirements.txt` and the one-time `python setup_model.py` download. After that, disconnect the network, start the app, analyze an image and check that detection and saving still work.
@@ -199,9 +201,14 @@ Stored persistently in the SQLite table `system_settings`:
 | Image Storage Directory | `captured_images` | Folder for saved images (relative to project root) |
 | Automatic Image Capture | true | Save an image automatically on simulated motion |
 | Simulation Mode | true | Marks the interface as simulation mode (ESP32 is placeholder only) |
-| Alert Sound | true | Play local WAV sound on intrusion |
+| Alert Sound | true | Play the selected local sound on a human or animal intrusion |
+| Alert Sound Style | `chime` | Selected built-in sound: `chime`, `alert`, `bird` or `bell` |
+| Alert Volume | 70 | Sound volume from 0 (silent) to 100 (full) |
+| Mute Alert Sounds | false | Stop all alert sounds; on-screen alerts still show |
 
-Settings also include model management, sound test, database info and clearing detection history.
+The **Alert Sound Settings** section on the Settings page lets you select one of the built-in sounds, play a preview for each sound, set the volume and mute alerts. The selected sound is used by the intelligent alert system. Alert sounds play only for human and animal events (including mixed events). They never play for vehicles or other non-living objects, when nothing relevant is detected, or when an event is suppressed by the cooldown.
+
+Settings also include model management, database info and clearing detection history.
 
 ---
 
@@ -253,9 +260,107 @@ pytest tests -q
 
 Covered: simulated PIR activation, camera capture (mocked webcam), image saving, image loading/errors, human/animal/other classification, decision engine rules, cooldown/duplicate prevention, SQLite insert/filter/stats/delete/settings, event pipeline with a stub detector, missing image handling, inference failure handling, and a real local YOLO inference smoke test (skipped only if the model is not downloaded).
 
+`tests/test_alerts.py` covers the alert sound system: human, animal and mixed detections play the selected sound; vehicles and empty frames never play a sound; cooldown stops repeated sounds; mute, sound switch and zero volume stop playback while the on-screen alert still shows; preview playback works; volume-scaled WAV creation; sound selection and volume/mute persistence across a database restart; and the built-in local sound catalog.
+
 ---
 
-## 12. Future ESP32 Integration
+## 12. Hardware Setup Guide (ESP32-CAM + PIR)
+
+> **Hardware integration is not functional in this version.**
+> The ESP32 controller is a placeholder only. SFIDS does not yet receive motion events or images from the ESP32-CAM. Simulation mode and the laptop webcam are the working features. The same guide is available in the app on the **Hardware Setup Guide** page.
+
+### 12.1 Parts
+
+| Part | Quantity | Purpose |
+|---|---|---|
+| ESP32-CAM (AI Thinker) with OV2640 camera | 1 | Camera and controller board |
+| ESP32-CAM-MB USB programmer | 1 | Connects the board to a computer for firmware upload |
+| HC-SR501 PIR motion sensor | 1 | Detects motion near the monitored area |
+| MicroSD card, 4-32 GB, FAT32 (optional) | 1 | Local image storage on the board |
+| 5 V power supply, 2 A or more | 1 | Stable power for the ESP32-CAM |
+| Jumper wires, female to female | 6 or more | Connect the PIR, buzzer and power |
+| USB data cable | 1 | Connects the ESP32-CAM-MB to the computer |
+| Active buzzer with transistor or module (optional) | 1 | Local sound at the farm |
+| Waterproof enclosure (optional) | 1 | Protects the board outdoors |
+
+### 12.2 PIR and power connections
+
+| From | To ESP32-CAM | Wire color (example) | Notes |
+|---|---|---|---|
+| HC-SR501 VCC | 5V | Red | Use 5 V from the supply. The PIR accepts 4.5-20 V. |
+| HC-SR501 GND | GND | Black | Common ground for all parts. |
+| HC-SR501 OUT | GPIO13 | Green | Motion signal. PIR OUT is 3.3 V logic and is safe for the ESP32. |
+| Buzzer module IN (optional) | GPIO14 | Amber | Use a buzzer module or an NPN transistor. Never drive a bare buzzer directly from a GPIO pin. |
+| Buzzer module VCC and GND (optional) | 5V and GND | Red and black | Use the same 5 V supply and a common ground. |
+
+Wiring diagram: open the **Hardware Setup Guide** page in the app for a clear diagram with all pins and wire colors.
+
+**Power and GPIO precautions:**
+
+- Power the ESP32-CAM from its **5V** and **GND** pins with a 5 V supply rated at least **2 A**. The 3.3V pin is not a power input for the board.
+- Do not use the external 5 V supply and the USB programmer at the same time. Unplug the programmer before you connect the external supply.
+- Connect all grounds together: ESP32-CAM GND, HC-SR501 GND and buzzer supply GND.
+- Weak supplies or long thin wires can cause brownout resets (the board restarts again and again).
+- The HC-SR501 needs about 30-60 seconds to warm up after power on. It can trigger without motion during warm-up.
+- GPIO13 is used for the PIR signal. A MicroSD card in 4-bit mode also uses GPIO13. Use SD 1-bit mode in the firmware, or do not use the SD card together with the PIR.
+- Do not use these pins for the PIR or buzzer: GPIO0 (boot and camera clock), GPIO16 (PSRAM), GPIO4 (flash LED), GPIO12 and GPIO15 (boot straps), GPIO1 and GPIO3 (USB serial). The camera uses internal pins; do not reassign them.
+- The PIR has two small knobs. **Time** sets how long OUT stays high after motion. **Sensitivity** sets the detection range.
+
+### 12.3 Software setup (Arduino IDE)
+
+1. Install **Arduino IDE 2.x** from `arduino.cc`.
+2. Add the ESP32 board package: **File > Preferences > Additional boards manager URLs** and add `https://espressif.github.io/arduino-esp32/package_esp32_index.json`. Then open **Tools > Board > Boards Manager**, search for `esp32` by Espressif Systems and install it.
+3. Select the board: **Tools > Board > ESP32 Arduino > AI Thinker ESP32-CAM**.
+4. Plug the ESP32-CAM into the **ESP32-CAM-MB** programmer. Connect the programmer to the computer with a USB **data** cable. Select the new COM port in **Tools > Port**.
+5. Set **Tools > Upload Speed** to `115200`. Use `921600` only if your cable is reliable.
+6. Put the board in upload mode: press and hold the **IO0** button on the programmer, press and release **RST**, then release **IO0**. If your board has no buttons, connect GPIO0 to GND with a jumper wire.
+7. Open the firmware sketch and click **Upload**. Wait for the message `Done uploading`.
+8. Press **RST** once to run the firmware. Remove the GPIO0 to GND jumper wire if you added one.
+9. Open the **Serial Monitor** at `115200` baud to see messages and the board IP address.
+10. Test the PIR first with the PIR test sketch on the **Hardware Setup Guide** page (reads GPIO13). Then flash the camera firmware, for example the **CameraWebServer** example (board: AI Thinker ESP32-CAM, with your Wi-Fi name and password).
+
+### 12.4 Test the PIR and camera
+
+- PIR: wait 60 seconds for warm-up. Move your hand in front of the PIR dome. The small LED on the PIR lights up, and Serial Monitor shows `Motion detected!`.
+- PIR: if there is no trigger, turn the sensitivity knob clockwise a little and test again.
+- Camera: open Serial Monitor at 115200 baud and note the board IP address (for example `192.168.1.50`). The board and the laptop must use the same Wi-Fi network.
+- Camera: open `http://<esp32-ip>/` in a browser. For the standard CameraWebServer example, the stream is at `http://<esp32-ip>:81/stream`.
+
+### 12.5 Switch between Simulation Mode and Real Hardware Mode
+
+**Working setup now (keep Simulation Mode ON):**
+
+1. Open **Settings** and keep **Simulation Mode** selected. Click **Save Settings**.
+2. Open **Live Monitoring** or **Hardware Simulation** and click **Start Monitoring**.
+3. Click **Simulate PIR Motion**. The app captures a frame from the laptop webcam and runs the same AI detection, database and alert steps.
+
+**How to change the mode setting in the app:**
+
+1. Open **Settings**.
+2. In **Detection and Capture**, clear the **Simulation Mode** checkbox.
+3. Click **Save Settings**.
+4. The sidebar badge changes to **HARDWARE**, and the banner shows **Hardware mode (placeholder)**.
+5. In this version, the simulated PIR and laptop webcam are still used when the mode is off. The app shows a warning that ESP32 hardware support is a placeholder only. Select **Simulation Mode** again to remove the warning.
+
+**Future connection plan (not implemented):** the firmware will send each JPEG capture to the laptop over local Wi-Fi after a PIR trigger, and the app will pass that image through the same YOLO pipeline. No cloud service is needed.
+
+### 12.6 Hardware troubleshooting
+
+| Problem | What to check |
+|---|---|
+| Board not found by the computer | Use a USB **data** cable, not a charge-only cable. Install the USB-to-serial driver for the programmer (for example CH340 or CP2102). Try another USB port. |
+| Upload fails or stops at `Connecting...` | Put the board in upload mode again: hold IO0, press RST, release IO0. Lower the upload speed to 115200. Check the selected COM port. |
+| PIR triggers all the time | Wait 60 seconds after power on. Turn the sensitivity knob counter-clockwise a little. Keep the sensor away from heat, sunlight and moving curtains. |
+| PIR never triggers | Check the VCC, GND and OUT wires. Turn the sensitivity knob clockwise. Check that OUT goes to GPIO13 and the sketch reads GPIO13. |
+| Board restarts again and again | Use a 5 V supply rated 2 A or more. Use short, thick wires. Unplug the USB programmer when the external supply is connected. |
+| Camera image is missing or dark | Check the camera ribbon cable and connector. Select the AI Thinker ESP32-CAM board. Do not reassign camera pins. |
+| No text in Serial Monitor | Set the baud rate to **115200**. Press RST after opening the Serial Monitor. Check the correct COM port. |
+| MicroSD card does not work with the PIR | The SD card in 4-bit mode uses GPIO13. Use SD 1-bit mode in the firmware, or remove the SD card. |
+| No sound from the buzzer | Use an active buzzer module or a transistor driver. Check the module VCC and GND. Do not connect a bare buzzer directly to a GPIO pin. |
+
+---
+
+## 13. Future ESP32 Integration
 
 `hardware/esp32_controller.py` holds the placeholder interfaces:
 
@@ -277,17 +382,17 @@ The AI detection, decision engine, database, alerts and dashboard need no change
 
 ---
 
-## 13. Project Structure
+## 14. Project Structure
 
 ```text
 Smart-Farm-Detection/            (this project folder)
-├── app.py                       Streamlit dashboard (6 pages)
+├── app.py                       Streamlit dashboard (7 pages)
 ├── setup_model.py               One-time offline model download
 ├── requirements.txt
 ├── README.md
 ├── .gitignore
 ├── .streamlit/
-│   └── config.toml              Dark theme, telemetry off, upload limit
+│   └── config.toml              Light farm theme, telemetry off, upload limit
 ├── hardware/
 │   ├── __init__.py
 │   ├── base_sensor.py
@@ -318,7 +423,7 @@ Smart-Farm-Detection/            (this project folder)
 │   └── config.py
 ├── captured_images/             Saved captures (created automatically)
 ├── models/                      yolov8n.pt (downloaded once)
-├── assets/sounds/               alert.wav (generated automatically)
+├── assets/sounds/               Built-in alert WAV files (generated automatically): chime, alert, bird, bell
 ├── sample_images/               Test images
 └── tests/
     ├── conftest.py
@@ -326,12 +431,13 @@ Smart-Farm-Detection/            (this project folder)
     ├── test_detection.py
     ├── test_decision_engine.py
     ├── test_database.py
+    ├── test_alerts.py
     └── test_event_manager cases (inside test_detection.py)
 ```
 
 ---
 
-## 14. Troubleshooting
+## 15. Troubleshooting
 
 | Problem | Solution |
 |---|---|
@@ -339,7 +445,8 @@ Smart-Farm-Detection/            (this project folder)
 | "AI model file is missing" | Run `python setup_model.py` once while online, or use **Settings → Download / Load Model**. |
 | Model download fails | Check the internet connection and run `python setup_model.py` again. |
 | `No module named streamlit` | Activate the virtual environment first: `venv\Scripts\activate`. |
-| No alert sound | Windows only; check the **Alert Sound** setting and test it in Settings. On-screen alerts still work. |
+| No alert sound | Windows only; check **Alert Sound Settings** in Settings: sound switch on, not muted, volume above 0. Use **Play Preview** to test each sound. Sounds play only for humans and animals, not for vehicles or other objects. On-screen alerts still work. |
+| Hardware does not connect | The ESP32 controller is a placeholder only in this version. See **Hardware Setup Guide** in the app or Section 12 for wiring, upload and test steps. |
 | Import or package errors | Reinstall: `pip install -r requirements.txt`. |
 
 No cloud APIs, paid services or internet connections are used during normal operation.

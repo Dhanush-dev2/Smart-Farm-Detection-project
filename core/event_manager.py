@@ -22,7 +22,7 @@ from detection.image_processing import (
     save_frame,
 )
 from detection.object_detection import ObjectDetector, get_detector
-from utils.config import BASE_DIR, ensure_directories, resolve_path
+from utils.config import BASE_DIR, ensure_directories, resolve_path, resolve_sound_name
 from .decision_engine import DecisionEngine
 
 DEFAULT_SOURCE = "Laptop Webcam"
@@ -50,12 +50,17 @@ class EventManager:
         self._model_setting = str(self.db.get_model_path().resolve())
 
     # ------------------------------------------------------------ settings
-    def _apply_settings(self) -> tuple[float, float, bool]:
+    def _apply_settings(self) -> tuple[float, float, dict[str, Any]]:
         threshold = self.db.get_float("confidence_threshold", 0.45)
         cooldown = self.db.get_float("cooldown_seconds", 10.0)
-        sound_enabled = self.db.get_bool("alert_sound", True)
+        sound = {
+            "enabled": self.db.get_bool("alert_sound", True),
+            "name": resolve_sound_name(self.db.get_setting("alert_sound_name")),
+            "volume": max(0.0, min(100.0, self.db.get_float("alert_volume", 70.0))),
+            "muted": self.db.get_bool("alert_muted", False),
+        }
         self.decision_engine.set_cooldown(cooldown)
-        return threshold, cooldown, sound_enabled
+        return threshold, cooldown, sound
 
     def refresh_model_path(self) -> None:
         """Reload the detector if the model path setting changed."""
@@ -80,7 +85,7 @@ class EventManager:
         if frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
             return self._failure("No valid image frame to process.")
 
-        threshold, _cooldown, sound_enabled = self._apply_settings()
+        threshold, _cooldown, sound = self._apply_settings()
         self.refresh_model_path()
 
         # 1. AI detection
@@ -146,10 +151,15 @@ class EventManager:
                 self.last_error = str(exc)
                 return result
 
-            # 4. Local alert for recorded intrusion events
+            # 4. Local alert for recorded living-being intrusion events
             if trigger_alert and decision.get("is_intrusion"):
                 alert_result = self.alert_system.trigger(
-                    decision, sound_enabled=sound_enabled, timestamp=timestamp
+                    decision,
+                    sound_enabled=sound["enabled"],
+                    timestamp=timestamp,
+                    sound_name=sound["name"],
+                    volume=sound["volume"],
+                    muted=sound["muted"],
                 )
                 result["alert"] = alert_result["alert"]
                 result["sound_played"] = alert_result["sound_played"]

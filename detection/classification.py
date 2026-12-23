@@ -35,9 +35,9 @@ CATEGORY_COLORS_BGR: dict[str, tuple[int, int, int]] = {
 }
 
 CATEGORY_COLORS_HEX: dict[str, str] = {
-    CATEGORY_HUMAN: "#f92672",
-    CATEGORY_ANIMAL: "#a6e22e",
-    CATEGORY_OTHER: "#66d9ef",
+    CATEGORY_HUMAN: "#c94b72",
+    CATEGORY_ANIMAL: "#2f8a4e",
+    CATEGORY_OTHER: "#237a92",
 }
 
 CATEGORY_LABELS: dict[str, str] = {

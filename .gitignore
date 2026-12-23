@@ -20,6 +20,7 @@ database/*.db
 database/*.db-journal
 database/*.db-wal
 database/*.db-shm
+assets/sounds/.volume_cache/
 
 # Model weights (download once with setup_model.py)
 models/*.pt
