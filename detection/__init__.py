@@ -1,0 +1,58 @@
+"""Detection package: image processing, classification and YOLO object detection."""
+from .classification import (
+    ANIMAL_CLASSES,
+    CATEGORY_ANIMAL,
+    CATEGORY_HUMAN,
+    CATEGORY_OTHER,
+    HUMAN_CLASSES,
+    classify_detections,
+    classify_label,
+    register_animal_class,
+)
+from .image_processing import (
+    ImageProcessingError,
+    MotionDetector,
+    bgr_to_rgb,
+    draw_detections,
+    load_image,
+    load_image_from_bytes,
+    save_frame,
+    validate_frame,
+)
+from .object_detection import (
+    Detection,
+    DetectionError,
+    DetectionResult,
+    ModelNotFoundError,
+    ObjectDetector,
+    clear_detector_cache,
+    ensure_model,
+    get_detector,
+)
+
+__all__ = [
+    "ANIMAL_CLASSES",
+    "CATEGORY_ANIMAL",
+    "CATEGORY_HUMAN",
+    "CATEGORY_OTHER",
+    "HUMAN_CLASSES",
+    "classify_detections",
+    "classify_label",
+    "register_animal_class",
+    "ImageProcessingError",
+    "MotionDetector",
+    "bgr_to_rgb",
+    "draw_detections",
+    "load_image",
+    "load_image_from_bytes",
+    "save_frame",
+    "validate_frame",
+    "Detection",
+    "DetectionError",
+    "DetectionResult",
+    "ModelNotFoundError",
+    "ObjectDetector",
+    "clear_detector_cache",
+    "ensure_model",
+    "get_detector",
+]

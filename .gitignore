@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Runtime data (keep folders, ignore contents)
+captured_images/*
+!captured_images/.gitkeep
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+
+# Model weights (download once with setup_model.py)
+models/*.pt
+models/*.onnx
+models/*.part
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
