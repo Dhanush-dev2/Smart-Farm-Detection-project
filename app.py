@@ -13,6 +13,7 @@ from typing import Any
 
 import streamlit as st
 
+from backend.client import BackendClient
 from core.event_manager import EventManager
 from database.db import Database, DatabaseError, EventRecord
 from detection.classification import CATEGORY_COLORS_HEX
@@ -448,6 +449,19 @@ def show_flash_message(key: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Backend API helpers (optional; offline local mode stays the default)
+# ---------------------------------------------------------------------------
+def _backend_enabled(db: Database) -> bool:
+    return db.get_bool("use_backend_api", False)
+
+
+def _get_backend_client(db: Database) -> BackendClient:
+    url = str(db.get_setting("backend_api_url", "http://localhost:8000") or "http://localhost:8000")
+    key = str(db.get_setting("backend_api_key", "") or "")
+    return BackendClient(base_url=url, api_key=key)
+
+
+# ---------------------------------------------------------------------------
 # Sidebar navigation
 # ---------------------------------------------------------------------------
 def render_sidebar() -> str:
@@ -472,11 +486,13 @@ def render_sidebar() -> str:
         model_loaded = mgr.event_manager.detector.is_loaded
         monitoring = mgr.is_monitoring()
         sim_mode = db.get_bool("simulation_mode", True)
+        use_api = _backend_enabled(db)
         rows = [
             ("Mode", badge("SIMULATION", "amber") if sim_mode else badge("HARDWARE", "cyan")),
             ("Camera", badge("CONNECTED", "green") if camera_connected else badge("OFFLINE", "gray")),
             ("AI Model", badge("LOADED", "green") if model_loaded else badge("NOT LOADED", "pink")),
             ("Monitoring", badge("ACTIVE", "green") if monitoring else badge("IDLE", "gray")),
+            ("Backend", badge("API ON", "cyan") if use_api else badge("LOCAL", "green")),
         ]
         status_html = "".join(
             f'<div class="sf-kv"><span>{k}</span><span>{v}</span></div>' for k, v in rows
@@ -797,14 +813,20 @@ def page_ai_detection() -> None:
     mgr = get_manager()
     db = get_db()
     detector = mgr.event_manager.detector
+    use_api = _backend_enabled(db)
+    header_badges = (
+        badge("Backend API", "cyan")
+        if use_api
+        else badge(f"Model: {detector.model_name}", "cyan")
+        + (badge("Model loaded", "green") if detector.is_loaded else badge("Model not loaded", "pink"))
+    )
     page_header(
         "AI Object Detection",
-        "Upload an image to test local YOLO detection and human / animal classification.",
-        badge(f"Model: {detector.model_name}", "cyan")
-        + (badge("Model loaded", "green") if detector.is_loaded else badge("Model not loaded", "pink")),
+        "Upload an image to test YOLO detection and human / animal classification.",
+        header_badges,
     )
 
-    if not detector.is_loaded:
+    if not use_api and not detector.is_loaded:
         st.error(
             "The AI model is not loaded. "
             + (detector.error or "Model file is missing.")
@@ -817,12 +839,20 @@ def page_ai_detection() -> None:
         type=["jpg", "jpeg", "png", "bmp", "webp"],
         key="ai_upload",
     )
-    st.markdown(
-        '<div class="sf-sub">The image is processed locally with the YOLO model. '
-        "Each analysis is stored as a Manual Upload event (duplicate events inside the "
-        "cooldown period are suppressed).</div>",
-        unsafe_allow_html=True,
-    )
+    if use_api:
+        api_url = str(db.get_setting("backend_api_url", "http://localhost:8000"))
+        st.markdown(
+            f'<div class="sf-sub">Backend API mode is active. Images are sent to '
+            f'<span class="sf-mono">{esc(api_url)}/api/detect</span> for inference and storage.</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            '<div class="sf-sub">The image is processed locally with the YOLO model. '
+            "Each analysis is stored as a Manual Upload event (duplicate events inside the "
+            "cooldown period are suppressed).</div>",
+            unsafe_allow_html=True,
+        )
     button_cols = st.columns([1, 1, 3])
     with button_cols[0]:
         analyze_clicked = st.button(
@@ -837,10 +867,21 @@ def page_ai_detection() -> None:
         st.session_state.pop("ai_message", None)
         rerun_app()
     if analyze_clicked and uploaded is not None:
-        with st.spinner("Running local AI detection..."):
-            result = mgr.event_manager.process_image_bytes(
-                uploaded.getvalue(), source="Manual Upload", force_save=True, trigger_alert=True
-            )
+        if use_api:
+            client = _get_backend_client(db)
+            with st.spinner("Sending image to Backend API..."):
+                result = client.detect_image_bytes(
+                    uploaded.getvalue(),
+                    filename=uploaded.name or "upload.jpg",
+                    source="Manual Upload (API)",
+                    force_save=True,
+                    include_image=True,
+                )
+        else:
+            with st.spinner("Running local AI detection..."):
+                result = mgr.event_manager.process_image_bytes(
+                    uploaded.getvalue(), source="Manual Upload", force_save=True, trigger_alert=True
+                )
         if result.get("success"):
             push_result(result, "ai_result")
             flash_message("ai_message", "Analysis complete.", "success")
@@ -1172,6 +1213,36 @@ def page_hardware_simulation() -> None:
         else:
             flash_message("sim_message", result.get("error") or "Processing failed.", "error")
         rerun_app()
+
+    # ---------------------------------------- backend-connected ESP32 devices
+    if _backend_enabled(db):
+        section_title("Connected ESP32-CAM Devices (via Backend API)")
+        client = _get_backend_client(db)
+        ok, payload = client.list_devices()
+        if not ok:
+            st.warning(f"Could not fetch devices from backend: {payload}")
+        else:
+            devices = payload.get("devices") or []
+            if not devices:
+                st.markdown(
+                    '<div class="sf-empty">No ESP32-CAM devices have checked in yet. '
+                    'POST heartbeats or JPEGs to <span class="sf-mono">/api/device/upload</span>.</div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                for dev in devices:
+                    state_badge = badge("ONLINE", "green") if dev.get("online") else badge("OFFLINE", "gray")
+                    st.markdown(
+                        '<div class="sf-card accent-cyan">'
+                        f'<div style="display:flex;justify-content:space-between;align-items:center">'
+                        f'<b>{esc(str(dev.get("name") or dev.get("device_id")))}</b>{state_badge}</div>'
+                        + _kv_html("Device ID", dev.get("device_id", ""))
+                        + _kv_html("IP address", dev.get("ip_address") or "-")
+                        + _kv_html("Motion / Uploads", f"{dev.get('motion_count', 0)} / {dev.get('upload_count', 0)}")
+                        + _kv_html("Last seen", dev.get("last_seen") or "-")
+                        + '</div>',
+                        unsafe_allow_html=True,
+                    )
 
     # -------------------------------------------------- future hardware info
     section_title("Future Hardware Integration (Placeholder)")
@@ -1761,6 +1832,64 @@ def page_settings() -> None:
         except DatabaseError as exc:
             flash_message("settings_message", f"Could not save alert sound: {exc}", "error")
         rerun_app()
+
+    # -------------------------------------------------- backend API service
+    section_title("Backend API Service (Optional)")
+    st.markdown(
+        '<div class="sf-sub" style="margin-bottom:8px">By default, SFIDS runs fully offline '
+        'in this process. Enable Backend API mode to route AI Detection uploads through '
+        '<span class="sf-mono">run_backend.py</span> (or a free Cloudflare Tunnel / hosted instance) '
+        'and view registered ESP32-CAM devices.</div>',
+        unsafe_allow_html=True,
+    )
+    use_api_default = _backend_enabled(db)
+    api_url_default = str(db.get_setting("backend_api_url", "http://localhost:8000") or "http://localhost:8000")
+    api_key_default = str(db.get_setting("backend_api_key", "") or "")
+    with st.form("backend_api_form"):
+        use_api_input = st.checkbox(
+            "Use Backend API for AI Detection",
+            value=use_api_default,
+            help="When off, images are processed directly in this Streamlit process.",
+        )
+        b_col1, b_col2 = st.columns([1.6, 1], gap="large")
+        with b_col1:
+            api_url_input = st.text_input(
+                "Backend API URL",
+                value=api_url_default,
+                help="Example: http://localhost:8000 or https://your-tunnel.trycloudflare.com",
+            )
+        with b_col2:
+            api_key_input = st.text_input(
+                "API Key (optional)",
+                value=api_key_default,
+                type="password",
+                help="Must match SFIDS_API_KEY on the backend server (leave blank if auth is disabled).",
+            )
+        save_api = st.form_submit_button("Save Backend Settings", type="primary")
+    if save_api:
+        try:
+            db.set_setting("use_backend_api", str(bool(use_api_input)).lower())
+            db.set_setting("backend_api_url", api_url_input.strip().rstrip("/") or "http://localhost:8000")
+            db.set_setting("backend_api_key", api_key_input.strip())
+            flash_message("settings_message", "Backend API settings saved.", "success")
+        except DatabaseError as exc:
+            flash_message("settings_message", f"Could not save backend settings: {exc}", "error")
+        rerun_app()
+
+    if st.button("Test Backend Connection", key="settings_test_backend"):
+        client = BackendClient(
+            base_url=api_url_default,
+            api_key=api_key_default,
+        )
+        ok, data = client.health()
+        if not ok:
+            st.error(str(data))
+        else:
+            st.success(
+                f"Connected to {data.get('service', 'SFIDS Backend')} v{data.get('version', '?')} — "
+                f"DB OK: {data.get('db_ok')}, Model loaded: {data.get('model_loaded')}, "
+                f"Auth enabled: {data.get('auth_enabled')}"
+            )
 
     # ------------------------------------------------------------- database
     section_title("Local Database")

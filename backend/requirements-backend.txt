@@ -1,0 +1,14 @@
+# Minimal dependencies for running the SFIDS backend service.
+# All packages are free and open-source.
+# Note: The existing project venv already has these installed.
+
+starlette>=0.40
+uvicorn>=0.30
+python-multipart>=0.0.9
+websockets>=12.0
+opencv-python-headless>=4.9
+ultralytics>=8.2
+torch>=2.2
+torchvision>=0.17
+numpy>=1.26
+Pillow>=10.0

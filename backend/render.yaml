@@ -1,0 +1,22 @@
+# Render Blueprint for free hosting ($0/month Web Service).
+# Note: Render's free tier has 512 MB RAM and sleeps after 15 min idle.
+# For heavier YOLO inference with more free RAM, Hugging Face Spaces (Docker,
+# 2 vCPU / 16 GB RAM free) is recommended — see backend/README.md.
+
+services:
+  - type: web
+    name: sfids-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: SFIDS_TRIGGER_LOCAL_SOUND
+        value: "false"
+      - key: SFIDS_AUTO_LOAD_MODEL
+        value: "false"
+      - key: SFIDS_API_KEY
+        generateValue: true
